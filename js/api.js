@@ -27,8 +27,8 @@ function validate(d) {
         check(text(r.name), 'Isi nama pos.');
         amount(r.target_amount);
         if (!r.default_account_owner) r.default_account_owner = 'Bersama';
-        if (!r.default_account_name) r.default_account_name = '';
-        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string', 'Rekening tujuan pos tidak valid.');
+        if (!r.default_account_name) r.default_account_name = 'Rekening bersama';
+        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string' && r.default_account_name.trim().length > 0 && r.default_account_name.trim().length <= 100, 'Rekening tujuan pos tidak valid.');
         continue;
       }
       date(r.date);
@@ -40,8 +40,8 @@ function validate(d) {
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
         if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
-        if (!r.account_name) r.account_name = goal.default_account_name || '';
-        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string', 'Tentukan pemilik rekening tujuan setoran.');
+        if (!r.account_name) r.account_name = goal.default_account_name || 'Rekening belum diberi nama';
+        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string' && r.account_name.trim().length > 0 && r.account_name.trim().length <= 100, 'Tentukan pemilik dan nama rekening tujuan setoran.');
       }
     }
   }

@@ -73,6 +73,9 @@ function doPost(e) {
           return [k,v instanceof Date ? Utilities.formatDate(v,book.getSpreadsheetTimeZone(),'yyyy-MM-dd') : v];
         })));
       }
+      // changeData mutates the arrays supplied here. Keep the Sheets snapshot
+      // separate so the persistence comparison can detect every modification.
+      const originalRows = JSON.parse(JSON.stringify(rows));
       const methods = new Map(rows.Transactions.filter(t=>t.type==='Transfer').map(t=>[t.id,t.payment_method]));
       let data = {
         transactions:rows.Transactions.filter(t=>t.type!=='Transfer'),
@@ -92,14 +95,17 @@ function doPost(e) {
         const cols = schema[name];
         const cells = list=>list.map(r=>cols.map(c=>r[c]));
         const values = cells(records);
-        if (JSON.stringify(values) === JSON.stringify(cells(rows[name]))) continue;
+        if (JSON.stringify(values) === JSON.stringify(cells(originalRows[name]))) continue;
         const sheet = book.getSheetByName(name);
         const count = Math.max(values.length,sheet.getLastRow()-1);
         if (!count) continue;
         if (count >= sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(),count+1-sheet.getMaxRows());
         while (values.length < count) values.push(cols.map(()=>''));
-        // Simpan teks literal, termasuk tanggal ISO dan catatan berawalan '='.
-        sheet.getRange(2,1,count,cols.length).setValues(values.map(row=>row.map(v=>typeof v==='string' && v ? "'"+v : v)));
+        // Format teks mencegah string yang diawali '=' dievaluasi sebagai formula.
+        // Jangan menambahkan apostrof ke nilai: setValues dapat menyimpannya sebagai data literal.
+        const range = sheet.getRange(2,1,count,cols.length);
+        range.setNumberFormat('@');
+        range.setValues(values);
       }
       return json_({ok:true,apiVersion:API_VERSION,data});
     });
@@ -135,8 +141,8 @@ function validate(d) {
         check(text(r.name), 'Isi nama pos.');
         amount(r.target_amount);
         if (!r.default_account_owner) r.default_account_owner = 'Bersama';
-        if (!r.default_account_name) r.default_account_name = '';
-        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string', 'Rekening tujuan pos tidak valid.');
+        if (!r.default_account_name) r.default_account_name = 'Rekening bersama';
+        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string' && r.default_account_name.trim().length > 0 && r.default_account_name.trim().length <= 100, 'Rekening tujuan pos tidak valid.');
         continue;
       }
       date(r.date);
@@ -148,8 +154,8 @@ function validate(d) {
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
         if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
-        if (!r.account_name) r.account_name = goal.default_account_name || '';
-        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string', 'Tentukan pemilik rekening tujuan setoran.');
+        if (!r.account_name) r.account_name = goal.default_account_name || 'Rekening belum diberi nama';
+        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string' && r.account_name.trim().length > 0 && r.account_name.trim().length <= 100, 'Tentukan pemilik dan nama rekening tujuan setoran.');
       }
     }
   }
