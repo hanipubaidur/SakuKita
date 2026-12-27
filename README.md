@@ -24,3 +24,4 @@ Aplikasi statis HTML, CSS, dan JavaScript untuk tabungan pasangan dan cashflow. 
 - `setupSheets()` menyimpan ID spreadsheet ke Script Properties sebagai `BOOK_ID`. Jika properti itu terhapus, jalankan fungsi setup kembali dari spreadsheet terkait.
 - Jika API membalas `Invalid argument: id`, buka Apps Script dari spreadsheet yang benar, jalankan `setupSheets()`, lalu buka **Deploy → Manage deployments → Edit → New version → Deploy**.
 - Versi starter menyimpan satu catatan Apps Script untuk satu spreadsheet. Untuk memakai pasangan berbeda dengan project Apps Script yang sama, buat deployment/project terpisah.
+- Setelah memperbarui `Code.gs` untuk kategori tabungan dan rekening, tempel kode terbaru di Apps Script, jalankan `setupSheets()` sekali untuk menambah kolom baru (data lama dipertahankan), lalu **Deploy → Manage deployments → Edit → New version → Deploy**.

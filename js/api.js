@@ -22,8 +22,13 @@ function validate(d) {
       ids.add(r.id);
       check(typeof r.notes === 'string' && r.notes.length <= 2000 && text(r.created_at));
       if (key === 'goals') {
+        if (!r.goal_type) r.goal_type = 'Nikah';
+        check(text(r.goal_type), 'Pilih kategori tabungan.');
         check(text(r.name), 'Isi nama pos.');
         amount(r.target_amount);
+        if (!r.default_account_owner) r.default_account_owner = 'Bersama';
+        if (!r.default_account_name) r.default_account_name = '';
+        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string', 'Rekening tujuan pos tidak valid.');
         continue;
       }
       date(r.date);
@@ -34,17 +39,20 @@ function validate(d) {
         const goal = d.goals.find(g => g.id === r.goal_id);
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
+        if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
+        if (!r.account_name) r.account_name = goal.default_account_name || '';
+        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string', 'Tentukan pemilik rekening tujuan setoran.');
       }
     }
   }
   const s = d.settings;
   check(s && typeof s === 'object' && !Array.isArray(s));
   for (const [k,v] of Object.entries(s)) {
-    check(['A','B','target','wedding','categories','sheet'].includes(k));
+    check(['A','B','target','wedding','categories','savings_categories','sheet'].includes(k));
     if (k === 'target') amount(v);
     else if (k === 'wedding') date(v);
     else if (k === 'sheet') check(!v || (text(v) && /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(v)), 'Link Google Sheets tidak valid.');
-    else check((k === 'categories' && v === '') || text(v), 'Isi nama pasangan.');
+    else check((['categories','savings_categories'].includes(k) && v === '') || text(v), 'Isi nama pasangan.');
   }
   return d;
 }
@@ -91,6 +99,7 @@ const API = (() => {
       throw Error('Koneksi gagal. Periksa internet, URL /exec dan akses Anyone. Sinkronkan untuk memeriksa hasil penyimpanan.');
     } finally { clearTimeout(timer); }
     if (!response.ok) throw Error(response.message || 'Permintaan ditolak.');
+    if (response.apiVersion !== 2) throw Error('Backend Apps Script perlu diperbarui untuk fitur kategori tabungan dan rekening. Tempel Code.gs terbaru, jalankan setupSheets(), lalu deploy New version.');
     return validate(response.data);
   }
   async function request(connection,action='getAll',payload,cache=true) {

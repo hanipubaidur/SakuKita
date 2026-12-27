@@ -23,7 +23,7 @@ const bar = (value,max,color='')=>`<div class="track"><div style="width:${Math.m
 const percent = (v,m)=>m?Math.round(v/m*100)+'%':'—';
 const modal = $('#modal'), view = $('#view'), notice = $('#notice');
 const types = ['Pemasukan','Pengeluaran','Transfer'];
-const defaults = {A:'Pasangan A',B:'Pasangan B',target:0,wedding:'',sheet:'',categories:''};
+const defaults = {A:'Pasangan A',B:'Pasangan B',target:0,wedding:'',sheet:'',categories:'',savings_categories:'Nikah,Rumah,Liburan,Kendaraan,Pendidikan,Dana Darurat,Lainnya'};
 const pages = [['Dashboard','grid'],['Tabungan','piggy-bank'],['Cashflow','arrow-left-right'],['Analisis','stars'],['Pengaturan','gear']];
 let connection, data=emptyData(), settings, page=0, busy=false, toastTimer, charts=[], filters={}, currentStats;
 
@@ -97,13 +97,13 @@ function demo() {
   const d=emptyData();
   const base=()=>({id:uid(),created_at:new Date().toISOString(),notes:''});
   d.settings={...defaults,A:'Dimas',B:'Alya',target:75000000,wedding:month(12,21)};
-  d.goals=['Gedung','Katering','Mahar','Dokumentasi','MUA & Busana','Cincin'].map((name,i)=>({...base(),name,target_amount:[22,25,8,7,8,5][i]*1e6}));
+  d.goals=['Gedung','Katering','Mahar','Dokumentasi','MUA & Busana','Cincin'].map((name,i)=>({...base(),name,goal_type:'Nikah',target_amount:[22,25,8,7,8,5][i]*1e6,default_account_owner:i%2?'B':'A',default_account_name:i%2?'Tabungan Alya':'Tabungan Dimas'}));
   for(let i=0;i<6;i++) {
     const date=month(-i);
     ['Gaji','Gaji','Makanan','Transportasi','Belanja','Tagihan'].forEach((category,j)=>d.transactions.push({...base(),date,category,type:types[+(j>=2)],amount:[7200,6100,2100+i*120,820,1560-i*90,1800][j]*1000,contributor:['A','B','Bersama'][j%3],payment_method:['Bank','Bank','E-Wallet','Cash'][j%4]}));
     for(const j of [0,1]) {
       const goal=d.goals[(i+j)%6];
-      d.deposits.push({...base(),date,goal_id:goal.id,amount:2450000-i*100000+j*250000,contributor:j?'A':'B',payment_method:'Bank'});
+      d.deposits.push({...base(),date,goal_id:goal.id,amount:2450000-i*100000+j*250000,contributor:j?'A':'B',payment_method:'Bank',account_owner:goal.default_account_owner,account_name:goal.default_account_name});
     }
   }
   d.budgets=['Makanan','Transportasi','Belanja'].map((category,i)=>({category,monthly_limit:[2500000,1500000,1500000][i]}));
@@ -113,23 +113,26 @@ const nameOf = key=>settings[key]||'Bersama';
 const collected = id=>sum(data.deposits.filter(r=>r.goal_id===id));
 const allRows = ()=>data.transactions.concat(data.deposits.map(r=>({...r,category:r.goal_name,type:'Transfer'}))).sort((a,b)=>b.date.localeCompare(a.date)||b.created_at.localeCompare(a.created_at));
 const categories = ()=>[...new Set(['Gaji','Bonus','Makanan','Transportasi','Belanja','Tagihan','Kesehatan','Hiburan','Lainnya',...settings.categories.split(',').map(s=>s.trim()),...data.transactions.map(t=>t.category),...data.budgets.map(b=>b.category)].filter(Boolean))];
+const savingsCategories = ()=>[...new Set([...settings.savings_categories.split(',').map(s=>s.trim()),...data.goals.map(g=>g.goal_type||'Nikah')].filter(Boolean))];
 const totals = rows=>types.map(type=>sum(rows.filter(r=>r.type===type)));
 function stats() {
   const rows=allRows(), current=rows.filter(r=>r.date.startsWith(monthKey(0)));
   const [income,expense,deposit]=totals(current);
   const [received,spent,saved]=totals(rows);
+  const weddingSaved=sum(data.deposits.filter(r=>data.goals.find(g=>g.id===r.goal_id)?.goal_type==='Nikah'));
+  const weddingDeposit=sum(data.deposits.filter(r=>r.date.startsWith(monthKey(0))&&data.goals.find(g=>g.id===r.goal_id)?.goal_type==='Nikah'));
   const groups=new Map();
   current.filter(r=>r.type===types[1]).forEach(r=>groups.set(r.category,(groups.get(r.category)||0)+r.amount));
   const days=settings.wedding?(Date.parse(settings.wedding)-Date.parse(today()))/86400000:null;
-  return {rows,current,income,expense,deposit,saved,balance:received-spent-saved,rate:percent(deposit,income),groups,days};
+  return {rows,current,income,expense,deposit,saved,weddingSaved,weddingDeposit,balance:received-spent-saved,rate:percent(deposit,income),groups,days};
 }
 function wedding() {
-  const {days,saved}=currentStats;
-  return `<section class="panel hero"><div class="line"><div><small>${icon('heart')} Tabungan Nikah · ${percent(saved,settings.target)}</small><h4>${rp(saved)} <small>/ ${settings.target?rp(settings.target):'Belum ada target'}</small></h4></div><div>${days===null?'Atur tanggal pernikahan':days<0?'Tanggal sudah lewat':days===0?'Hari pernikahan!':`${days} hari lagi`}<br><small>${settings.wedding?dateLabel(settings.wedding):''}</small></div>${btn('profile','Atur target','sliders','mini')}</div>${bar(saved,settings.target,'#b1d7ae')}</section>`;
+  const {days,weddingSaved}=currentStats;
+  return `<section class="panel hero"><div class="line"><div><small>${icon('heart')} Tabungan Nikah · ${percent(weddingSaved,settings.target)}</small><h4>${rp(weddingSaved)} <small>/ ${settings.target?rp(settings.target):'Belum ada target'}</small></h4></div><div>${days===null?'Atur tanggal pernikahan':days<0?'Tanggal sudah lewat':days===0?'Hari pernikahan!':`${days} hari lagi`}<br><small>${settings.wedding?dateLabel(settings.wedding):''}</small></div>${btn('profile','Atur target','sliders','mini')}</div>${bar(weddingSaved,settings.target,'#b1d7ae')}</section>`;
 }
 function dashboard() {
   const s=currentStats;
-  const list=[['Saldo Bersama',rp(s.balance)],['Pemasukan',rp(s.income)],['Pengeluaran',rp(s.expense)],['Setoran',rp(s.deposit)],['Rasio Menabung',s.rate]];
+  const list=[['Saldo Bersama',rp(s.balance)],['Total Tabungan',rp(s.saved)],['Pemasukan',rp(s.income)],['Pengeluaran',rp(s.expense)],['Setoran Bulan Ini',rp(s.deposit)],['Rasio Menabung',s.rate]];
   const chart=(title,id,visible)=>panel(title,visible?`<div class="chart"><canvas id="${id}"></canvas></div>`:empty('Belum ada data.'));
   return head(`Halo, ${esc(settings.A)} & ${esc(settings.B)}!`,btn('transaction','Transaksi','plus-lg','primary'))+wedding()+`<small>Saldo tersedia sepanjang waktu · Cashflow ${new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</small><div class="grid stats">${list.map(([k,v])=>`<div class="panel"><small>${k}</small><h4>${v}</h4></div>`).join('')}</div><div class="grid">${chart('Tren Cashflow','trend',s.rows.length)}${chart('Pengeluaran Bulan Ini','composition',s.expense)}</div>${chart('Alokasi Dana Nikah','allocation',data.goals.length)}`;
 }
@@ -146,21 +149,28 @@ function drawCharts() {
   const values=months.map(m=>totals(currentStats.rows.filter(r=>r.date.startsWith(m))));
   plot('trend','line',months.map(m=>new Date(m+'-01T12:00').toLocaleDateString('id-ID',{month:'short'})),types.map((label,i)=>({label,data:values.map(v=>v[i]),borderColor:colors[i],backgroundColor:colors[i],tension:.32})));
   plot('composition','doughnut',[...currentStats.groups.keys()],[{backgroundColor:colors,data:[...currentStats.groups.values()]}]);
-  plot('allocation','bar',data.goals.map(g=>g.name),[{label:'Target',backgroundColor:'#bbcec5',data:data.goals.map(g=>g.target_amount)},{label:'Terkumpul',backgroundColor:colors[0],data:data.goals.map(g=>collected(g.id))}]);
+  const weddingGoals=data.goals.filter(g=>(g.goal_type||'Nikah')==='Nikah');
+  plot('allocation','bar',weddingGoals.map(g=>g.name),[{label:'Target',backgroundColor:'#bbcec5',data:weddingGoals.map(g=>g.target_amount)},{label:'Terkumpul',backgroundColor:colors[0],data:weddingGoals.map(g=>collected(g.id))}]);
 }
 
 function goalCard(g) {
   const got=collected(g.id);
-  return `<section class="panel"><div class="line"><div><h3>${esc(g.name)}</h3><small>${percent(got,g.target_amount)} · ${rp(got)} dari ${rp(g.target_amount)}</small></div><div>${btn('deposit','Setor','plus','mini primary',g.id)} ${btn('goalEdit','','pencil','mini',g.id)} ${btn('deleteGoal','','trash','mini',g.id)}</div></div>${bar(got,g.target_amount)}<small>${esc(g.notes||'Belum ada catatan')}</small></section>`;
+  const owner=g.default_account_owner||'Bersama';
+  return `<section class="panel"><div class="line"><div><small>${esc(g.goal_type||'Nikah')}</small><h3>${esc(g.name)}</h3><small>${percent(got,g.target_amount)} · ${rp(got)} dari ${rp(g.target_amount)}</small></div><div>${btn('deposit','Setor','plus','mini primary',g.id)} ${btn('goalEdit','','pencil','mini',g.id)} ${btn('deleteGoal','','trash','mini',g.id)}</div></div>${bar(got,g.target_amount)}<small>${icon('bank')} Rekening tujuan: ${esc(nameOf(owner))}${g.default_account_name?' · '+esc(g.default_account_name):''}</small><br><small>${esc(g.notes||'Belum ada catatan')}</small></section>`;
 }
 function savingsPage() {
   const deposits=data.deposits.slice().sort((a,b)=>b.date.localeCompare(a.date));
-  return head('Tabungan Nikah',btn('goal','Tambah pos','plus-lg','primary'))+wedding()+`<div class="grid">${data.goals.length?data.goals.map(goalCard).join(''):empty('Belum ada pos. Buat pos seperti Gedung, Katering, atau Mahar.')}</div>`+panel(`Riwayat Setoran (${deposits.length})`,deposits.length?`<div class="scroll"><table><thead><tr><th>Tanggal</th><th>Pos</th><th>Kontributor</th><th>Nominal</th><th>Catatan</th><th></th></tr></thead><tbody>${deposits.map(r=>`<tr><td>${dateLabel(r.date)}</td><td>${esc(r.goal_name)}</td><td>${esc(nameOf(r.contributor))}</td><td>${rp(r.amount)}</td><td>${esc(r.notes||'—')}</td><td>${btn('depositEdit','','pencil','mini',r.id)} ${btn('deleteDeposit','','trash','mini',r.id)}</td></tr>`).join('')}</tbody></table></div>`:empty('Belum ada setoran.'));
+  const groups=savingsCategories().filter(category=>data.goals.some(g=>(g.goal_type||'Nikah')===category)).map(category=>{
+    const goals=data.goals.filter(g=>(g.goal_type||'Nikah')===category);
+    const target=sum(goals,'target_amount'),saved=sum(goals.map(g=>({amount:collected(g.id)})));
+    return `<section><div class="line"><div><h3>${esc(category)}</h3><small>${rp(saved)} terkumpul dari target pos ${rp(target)}</small></div></div><div class="grid">${goals.map(goalCard).join('')}</div></section>`;
+  }).join('');
+  return head('Tabungan',btn('goal','Buat tabungan','plus-lg','primary'))+(data.goals.some(g=>(g.goal_type||'Nikah')==='Nikah')?wedding():'')+`<div class="grid">${groups||empty('Belum ada tabungan. Buat kategori dan pos tabungan pertama kalian.')}</div>`+panel(`Riwayat Setoran (${deposits.length})`,deposits.length?`<div class="scroll"><table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Pos</th><th>Rekening tujuan</th><th>Kontributor</th><th>Nominal</th><th>Catatan</th><th></th></tr></thead><tbody>${deposits.map(r=>{const goal=data.goals.find(g=>g.id===r.goal_id);return `<tr><td>${dateLabel(r.date)}</td><td>${esc(goal?.goal_type||'Nikah')}</td><td>${esc(r.goal_name)}</td><td>${esc(nameOf(r.account_owner||goal?.default_account_owner||'Bersama'))}${r.account_name?' · '+esc(r.account_name):''}</td><td>${esc(nameOf(r.contributor))}</td><td>${rp(r.amount)}</td><td>${esc(r.notes||'—')}</td><td>${btn('depositEdit','','pencil','mini',r.id)} ${btn('deleteDeposit','','trash','mini',r.id)}</td></tr>`}).join('')}</tbody></table></div>`:empty('Belum ada setoran.'));
 }
 function transactionsPage() {
   const f=filters;
   const rows=allRows().filter(r=>(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.type||r.type===f.type)&&(!f.category||r.category===f.category)&&(!f.contributor||r.contributor===f.contributor)&&(!f.q||`${r.notes} ${r.category}`.toLowerCase().includes(f.q.toLowerCase()))).sort((a,b)=>f.sort==='old'?a.date.localeCompare(b.date):f.sort==='amount'?b.amount-a.amount:b.date.localeCompare(a.date));
-  return head('Cashflow',`${btn('transaction','Catat transaksi','plus-lg','primary')} ${btn('setoran','Transfer ke tabungan','piggy-bank')} ${btn('export','Ekspor','download')}`)+`<section class="panel"><div class="filters"><input aria-label="Dari tanggal" type="date" data-filter="from" value="${esc(f.from||'')}"><input aria-label="Sampai tanggal" type="date" data-filter="to" value="${esc(f.to||'')}"><select aria-label="Filter jenis" data-filter="type"><option value="">Semua jenis</option>${types.map(x=>`<option ${f.type===x?'selected':''}>${x}</option>`).join('')}</select><select aria-label="Filter kategori" data-filter="category"><option value="">Semua kategori</option>${categories().map(x=>`<option ${f.category===x?'selected':''}>${esc(x)}</option>`).join('')}</select><select aria-label="Kontributor" data-filter="contributor"><option value="">Semua kontributor</option>${['A','B','Bersama'].map(x=>`<option value="${x}" ${f.contributor===x?'selected':''}>${esc(nameOf(x))}</option>`).join('')}</select><select aria-label="Urutkan transaksi" data-filter="sort"><option value="new" ${f.sort!=='old'&&f.sort!=='amount'?'selected':''}>Terbaru dahulu</option><option value="old" ${f.sort==='old'?'selected':''}>Terlama dahulu</option><option value="amount" ${f.sort==='amount'?'selected':''}>Nominal terbesar</option></select><input aria-label="Cari catatan" data-filter="q" placeholder="Cari catatan / kategori" value="${esc(f.q||'')}"></div><div class="line"><small>${rows.length} transaksi</small><small>Masuk ${rp(sum(rows.filter(r=>r.type==='Pemasukan')))} · Keluar ${rp(sum(rows.filter(r=>r.type==='Pengeluaran')))} · Tabungan ${rp(sum(rows.filter(r=>r.type==='Transfer')))}</small></div><div class="scroll">${rows.length?`<table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Nominal</th><th>Kontributor</th><th>Metode</th><th>Catatan</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dateLabel(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.category)}</td><td class="${r.type==='Pemasukan'?'good':r.type==='Pengeluaran'?'bad':''}">${rp(r.amount)}</td><td>${esc(nameOf(r.contributor))}</td><td>${esc(r.payment_method||'Bank')}</td><td>${esc(r.notes||'—')}</td><td>${r.type==='Transfer'?btn('depositEdit','','pencil','mini',r.id):`${btn('transactionEdit','','pencil','mini',r.id)} ${btn('deleteTransaction','','trash','mini',r.id)}`}</td></tr>`).join('')}</tbody></table>`:empty('Tidak ada transaksi yang cocok.')}</div></section>`+budgetPanel();
+  return head('Cashflow',`${btn('transaction','Catat transaksi','plus-lg','primary')} ${btn('setoran','Transfer ke tabungan','piggy-bank')} ${btn('export','Ekspor','download')}`)+`<section class="panel"><div class="filters"><input aria-label="Dari tanggal" type="date" data-filter="from" value="${esc(f.from||'')}"><input aria-label="Sampai tanggal" type="date" data-filter="to" value="${esc(f.to||'')}"><select aria-label="Filter jenis" data-filter="type"><option value="">Semua jenis</option>${types.map(x=>`<option ${f.type===x?'selected':''}>${x}</option>`).join('')}</select><select aria-label="Filter kategori" data-filter="category"><option value="">Semua kategori</option>${categories().map(x=>`<option ${f.category===x?'selected':''}>${esc(x)}</option>`).join('')}</select><select aria-label="Kontributor" data-filter="contributor"><option value="">Semua kontributor</option>${['A','B','Bersama'].map(x=>`<option value="${x}" ${f.contributor===x?'selected':''}>${esc(nameOf(x))}</option>`).join('')}</select><select aria-label="Urutkan transaksi" data-filter="sort"><option value="new" ${f.sort!=='old'&&f.sort!=='amount'?'selected':''}>Terbaru dahulu</option><option value="old" ${f.sort==='old'?'selected':''}>Terlama dahulu</option><option value="amount" ${f.sort==='amount'?'selected':''}>Nominal terbesar</option></select><input aria-label="Cari catatan" data-filter="q" placeholder="Cari catatan / kategori" value="${esc(f.q||'')}"></div><div class="line"><small>${rows.length} transaksi</small><small>Masuk ${rp(sum(rows.filter(r=>r.type==='Pemasukan')))} · Keluar ${rp(sum(rows.filter(r=>r.type==='Pengeluaran')))} · Tabungan ${rp(sum(rows.filter(r=>r.type==='Transfer')))}</small></div><div class="scroll">${rows.length?`<table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Nominal</th><th>Rekening tujuan</th><th>Kontributor</th><th>Metode</th><th>Catatan</th><th></th></tr></thead><tbody>${rows.map(r=>{const d=data.deposits.find(x=>x.id===r.id);return `<tr><td>${dateLabel(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.category)}</td><td class="${r.type==='Pemasukan'?'good':r.type==='Pengeluaran'?'bad':''}">${rp(r.amount)}</td><td>${d?esc(nameOf(d.account_owner||'Bersama'))+(d.account_name?' · '+esc(d.account_name):''):'—'}</td><td>${esc(nameOf(r.contributor))}</td><td>${esc(r.payment_method||'Bank')}</td><td>${esc(r.notes||'—')}</td><td>${r.type==='Transfer'?btn('depositEdit','','pencil','mini',r.id):`${btn('transactionEdit','','pencil','mini',r.id)} ${btn('deleteTransaction','','trash','mini',r.id)}`}</td></tr>`}).join('')}</tbody></table>`:empty('Tidak ada transaksi yang cocok.')}</div></section>`+budgetPanel();
 }
 function budgetPanel() {
   const entries=data.budgets.map(b=>{
@@ -173,9 +183,10 @@ function budgetPanel() {
 }
 function analysisData(extra=0) {
   const s=currentStats;
-  const windowRows=data.deposits.filter(r=>r.date>=month(-5));
+  const weddingIds=new Set(data.goals.filter(g=>(g.goal_type||'Nikah')==='Nikah').map(g=>g.id));
+  const windowRows=data.deposits.filter(r=>weddingIds.has(r.goal_id)&&r.date>=month(-5));
   const monthly=Math.round(sum(windowRows)/6);
-  const remaining=Math.max(0,settings.target-s.saved);
+  const remaining=Math.max(0,settings.target-s.weddingSaved);
   const due=settings.wedding?Math.max(0,(Date.parse(settings.wedding)-Date.parse(today()))/86400000/30.4375):0;
   const required=due?Math.ceil(remaining/due):0;
   const rate=monthly+extra;
@@ -199,13 +210,13 @@ function analysisPage() {
   const change=a.lastSpent?Math.round((currentStats.expense-a.lastSpent)/a.lastSpent*100):null;
   const latest=a.largest?`Kategori terbesar bulan ini adalah <b>${esc(a.largest[0])}</b> sebesar <b>${rp(a.largest[1])}</b>.`:'Belum ada pengeluaran bulan ini untuk dibandingkan.';
   const trend=change===null?'Belum ada data bulan lalu.':`Pengeluaran ${change>0?'naik':change<0?'turun':'sama'} ${Math.abs(change)}% dibanding bulan lalu (${rp(a.lastSpent)}).`;
-  const progress=a.monthly?`Dengan rata-rata setoran ${rp(a.monthly)}/bulan, estimasi target tercapai <b>${dateLabel(iso(a.eta))}</b> (${a.onTime?'lebih cepat atau sesuai':'tertinggal'} dari target).`:'Tambahkan setoran untuk melihat proyeksi tanggal tercapai.';
-  return head('Smart Analisis')+`<div class="grid stats"><div class="panel"><small>Kesehatan keuangan</small><h4>${a.score}/100 · ${a.label}</h4></div><div class="panel"><small>Run rate setoran nikah</small><h4>${rp(a.monthly)}/bln</h4></div><div class="panel"><small>Rekomendasi hingga tanggal acara</small><h4>${rp(a.required)}/bln</h4><small>≈ ${rp(Math.ceil(a.required/2))} per orang</small></div><div class="panel"><small>Proyeksi setoran</small><h4>${a.onTime?'Sesuai target':'Tertinggal'}</h4></div></div>${panel('Ringkasan untuk kalian',`<p>${progress}</p><p>${latest} ${trend}</p><p>Pengeluaran rata-rata saat ini sekitar <b>${rp(Math.round(currentStats.expense/a.daysThisMonth))}/hari</b>.</p><small>Poin evaluasi: saldo ${currentStats.balance>0?'positif':'belum positif'}; setoran bulan ini ${rp(currentStats.deposit)}; pengeluaran bulan ini ${rp(currentStats.expense)}; budget ${data.budgets.length?'sudah dipantau':'belum diatur'}.</small>`)}${panel('Simulasi What-If',`<label>Tambahan setoran per bulan<input id="whatif" type="number" min="0" step="50000" value="${a.extra}"></label><div id="whatifResult"><p>${a.extra?`Dengan tambahan ${rp(a.extra)}/bulan, estimasi target tercapai dalam <b>${Number.isFinite(a.months)?a.months+' bulan':'belum dapat diproyeksikan'}</b>.`:'Masukkan tambahan setoran bulanan untuk melihat perubahan estimasi.'}</p></div>`)}`;
+  const progress=a.monthly?`Dengan rata-rata setoran nikah ${rp(a.monthly)}/bulan, estimasi target tercapai <b>${dateLabel(iso(a.eta))}</b> (${a.onTime?'lebih cepat atau sesuai':'tertinggal'} dari target).`:'Tambahkan setoran nikah untuk melihat proyeksi tanggal tercapai.';
+  return head('Smart Analisis')+`<div class="grid stats"><div class="panel"><small>Kesehatan keuangan</small><h4>${a.score}/100 · ${a.label}</h4></div><div class="panel"><small>Run rate setoran nikah</small><h4>${rp(a.monthly)}/bln</h4></div><div class="panel"><small>Rekomendasi nikah hingga tanggal acara</small><h4>${rp(a.required)}/bln</h4><small>≈ ${rp(Math.ceil(a.required/2))} per orang</small></div><div class="panel"><small>Total semua tabungan</small><h4>${rp(currentStats.saved)}</h4></div></div>${panel('Ringkasan untuk kalian',`<p>${progress}</p><p>${latest} ${trend}</p><p>Pengeluaran rata-rata saat ini sekitar <b>${rp(Math.round(currentStats.expense/a.daysThisMonth))}/hari</b>.</p><small>Poin evaluasi: saldo ${currentStats.balance>0?'positif':'belum positif'}; setoran bulan ini ${rp(currentStats.deposit)}; pengeluaran bulan ini ${rp(currentStats.expense)}; budget ${data.budgets.length?'sudah dipantau':'belum diatur'}.</small>`)}${panel('Simulasi What-If',`<label>Tambahan setoran nikah per bulan<input id="whatif" type="number" min="0" step="50000" value="${a.extra}"></label><div id="whatifResult"><p>${a.extra?`Dengan tambahan ${rp(a.extra)}/bulan, estimasi target tercapai dalam <b>${Number.isFinite(a.months)?a.months+' bulan':'belum dapat diproyeksikan'}</b>.`:'Masukkan tambahan setoran bulanan untuk melihat perubahan estimasi.'}</p></div>`)}`;
 }
 function settingsPage() {
   const conn=connection.local?'Mode lokal':esc(connection.url);
   const exportActions=`${btn('export','Excel / CSV','file-earmark-spreadsheet')} ${btn('backup','Backup JSON','download')} ${btn('restore','Restore JSON','upload')} ${settings.sheet?`<a class="button" target="_blank" rel="noopener" href="${esc(settings.sheet)}">${icon('google')} Buka Google Sheets</a>`:''}`;
-  return head('Pengaturan')+panel('Pasangan & target',`<p>${esc(settings.A)} & ${esc(settings.B)} · ${settings.target?rp(settings.target):'Target belum diatur'} · ${settings.wedding?dateLabel(settings.wedding):'Tanggal belum diatur'}</p>${btn('profile','Ubah profil & target','pencil')}`)+panel('Kategori kustom',`<p>${esc(settings.categories||'Belum ada kategori tambahan')}</p>`)+budgetPanel()+panel('Ekspor & cadangan',exportActions)+panel('Koneksi Google Sheets',`<p>${conn}</p>${connection.local?btn('connect','Hubungkan Google Sheets','link'):btn('test','Tes koneksi','wifi')}`)+panel('Data demo & reset',`${btn('demoLoad','Muat data demo','play-circle')} ${btn('reset','Reset semua data','trash','')}`);
+  return head('Pengaturan')+panel('Pasangan & target',`<p>${esc(settings.A)} & ${esc(settings.B)} · ${settings.target?rp(settings.target):'Target belum diatur'} · ${settings.wedding?dateLabel(settings.wedding):'Tanggal belum diatur'}</p>${btn('profile','Ubah profil & target','pencil')}`)+panel('Kategori kustom',`<p>Tabungan: ${esc(settings.savings_categories)}<br>Cashflow: ${esc(settings.categories||'Belum ada kategori tambahan')}</p>`)+budgetPanel()+panel('Ekspor & cadangan',exportActions)+panel('Koneksi Google Sheets',`<p>${conn}</p>${connection.local?btn('connect','Hubungkan Google Sheets','link'):btn('test','Tes koneksi','wifi')}`)+panel('Reset data',btn('reset','Reset semua data','trash'));
 }
 function render() {
   settings={...defaults,...data.settings};
@@ -249,16 +260,26 @@ function txForm(row={}) {
 }
 function goalForm(row={}) {
   const edit=!!row.id;
-  popup(edit?'Ubah pos tabungan':'Tambah pos tabungan',input('Nama pos','name',row.name||'','text','required maxlength="80"')+input('Target pos (Rupiah)','target_amount',row.target_amount||'','number','min="1" data-money required')+input('Catatan','notes',row.notes||'','text','maxlength="2000"'),v=>run(edit?'updateGoal':'addGoal',{...row,...v,target_amount:v.target_amount,id:row.id||uid(),created_at:row.created_at||new Date().toISOString()}));
+  const typeOptions=savingsCategories().map(x=>`<option value="${esc(x)}">`).join('');
+  const body=input('Kategori tabungan','goal_type',row.goal_type||'Nikah','text',`required maxlength="80" list="savingTypes"`)+`<datalist id="savingTypes">${typeOptions}</datalist>`+input('Nama pos / tujuan','name',row.name||'','text','required maxlength="80"')+input('Target nominal (Rupiah)','target_amount',row.target_amount||'','number','min="1" data-money required')+select('Rekening tujuan default','default_account_owner',[['A',nameOf('A')],['B',nameOf('B')],['Bersama','Rekening bersama']],row.default_account_owner||'Bersama')+input('Nama rekening / bank (opsional)','default_account_name',row.default_account_name||'','text','maxlength="100" placeholder="Contoh: BCA ••1234"')+input('Catatan','notes',row.notes||'','text','maxlength="2000"');
+  popup(edit?'Ubah tabungan':'Buat tabungan',body,v=>run(edit?'updateGoal':'addGoal',{...row,...v,target_amount:v.target_amount,id:row.id||uid(),created_at:row.created_at||new Date().toISOString()}));
 }
 function depositForm(row={}) {
   const edit=!!row.id;
-  popup(edit?'Ubah setoran':'Setor tabungan',select('Pos tabungan','goal_id',data.goals.map(g=>[g.id,g.name]),row.goal_id||data.goals[0]?.id||'')+input('Nominal (Rupiah)','amount',row.amount||'','number','min="1" data-money required')+input('Tanggal','date',row.date||today(),'date','required')+select('Kontributor','contributor',[['A',nameOf('A')],['B',nameOf('B')],['Bersama','Bersama']],row.contributor||'Bersama')+select('Metode pembayaran','payment_method',['Cash','Bank','E-Wallet'].map(x=>[x,x]),row.payment_method||'Bank')+input('Catatan','notes',row.notes||'','text','maxlength="2000"'),v=>run(edit?'updateDeposit':'addDeposit',{...row,...v,amount:v.amount,id:row.id||uid(),created_at:row.created_at||new Date().toISOString()}));
+  const goal=data.goals.find(g=>g.id===(row.goal_id||data.goals[0]?.id));
+  const body=select('Pos tabungan','goal_id',data.goals.map(g=>[g.id,`${g.goal_type||'Nikah'} · ${g.name}`]),goal?.id||'').replace('<select name="goal_id"','<select id="depositGoal" name="goal_id"')+select('Uang masuk ke rekening','account_owner',[['A',nameOf('A')],['B',nameOf('B')],['Bersama','Rekening bersama']],row.account_owner||goal?.default_account_owner||'Bersama').replace('<select name="account_owner"','<select id="depositOwner" name="account_owner"')+input('Nama rekening / bank (opsional)','account_name',row.account_name||goal?.default_account_name||'','text','id="depositAccount" maxlength="100" placeholder="Contoh: BCA ••1234"')+input('Nominal setoran (Rupiah)','amount',row.amount||'','number','min="1" data-money required')+input('Tanggal','date',row.date||today(),'date','required')+select('Disetor oleh','contributor',[['A',nameOf('A')],['B',nameOf('B')],['Bersama','Bersama']],row.contributor||'Bersama')+select('Metode pembayaran','payment_method',['Cash','Bank','E-Wallet'].map(x=>[x,x]),row.payment_method||'Bank')+input('Catatan','notes',row.notes||'','text','maxlength="2000"');
+  popup(edit?'Ubah setoran':'Setor tabungan',body,v=>run(edit?'updateDeposit':'addDeposit',{...row,...v,amount:v.amount,id:row.id||uid(),created_at:row.created_at||new Date().toISOString()}));
+  $('#depositGoal').onchange=()=>{
+    const selected=data.goals.find(g=>g.id===$('#depositGoal').value);
+    if(!selected) return;
+    $('#depositOwner').value=selected.default_account_owner||'Bersama';
+    $('#depositAccount').value=selected.default_account_name||'';
+  };
 }
 function goalDeposit(id) { if(!data.goals.length) return toast('Buat pos tabungan dahulu.',true); depositForm({goal_id:id}); }
 function saveSettings(s) { return run('saveSettings',s); }
 function profileForm() {
-  popup('Profil & target',input('Nama pasangan A','A',settings.A,'text','required maxlength="80"')+input('Nama pasangan B','B',settings.B,'text','required maxlength="80"')+input('Target total nikah (Rupiah)','target',settings.target||'','number','min="1" data-money required')+input('Tanggal pernikahan','wedding',settings.wedding||'','date','required')+input('Kategori kustom (pisahkan koma)','categories',settings.categories,'text','maxlength="500"')+input('Link Google Sheets','sheet',settings.sheet,'url','placeholder="https://docs.google.com/spreadsheets/d/..."'),v=>saveSettings({...v,target:v.target}));
+  popup('Profil & target',input('Nama pasangan A','A',settings.A,'text','required maxlength="80"')+input('Nama pasangan B','B',settings.B,'text','required maxlength="80"')+input('Target total nikah (Rupiah)','target',settings.target||'','number','min="1" data-money required')+input('Tanggal pernikahan','wedding',settings.wedding||'','date','required')+input('Kategori tabungan (pisahkan koma)','savings_categories',settings.savings_categories,'text','required maxlength="500"')+input('Kategori cashflow kustom (pisahkan koma)','categories',settings.categories,'text','maxlength="500"')+input('Link Google Sheets','sheet',settings.sheet,'url','placeholder="https://docs.google.com/spreadsheets/d/..."'),v=>saveSettings({...v,target:v.target}));
 }
 function budgetsForm() {
   popup('Budget bulanan',`<div class="grid">${categories().map(cat=>input(cat,'budget_'+cat,data.budgets.find(b=>b.category===cat)?.monthly_limit||'','number','min="0" step="1"')).join('')}</div>`,v=>{
@@ -268,10 +289,10 @@ function budgetsForm() {
 }
 function csvCell(value) { return '"'+String(value??'').replace(/"/g,'""')+'"'; }
 function exportBook(format) {
-  const deposits=data.deposits.map(r=>({Tanggal:r.date,Pos:r.goal_name,Kontributor:nameOf(r.contributor),Nominal:r.amount,Catatan:r.notes||''}));
+  const deposits=data.deposits.map(r=>({Tanggal:r.date,Kategori:data.goals.find(g=>g.id===r.goal_id)?.goal_type||'Nikah',Pos:r.goal_name,Pemilik_Rekening:nameOf(r.account_owner||'Bersama'),Nama_Rekening:r.account_name||'',Kontributor:nameOf(r.contributor),Nominal:r.amount,Catatan:r.notes||''}));
   const cash=allRows().map(r=>({Tanggal:r.date,Jenis:r.type,Kategori:r.category,Nominal:r.amount,Kontributor:nameOf(r.contributor),Metode:r.payment_method||'',Catatan:r.notes||''}));
-  const goals=data.goals.map(g=>({Pos:g.name,Target:g.target_amount,Terkumpul:collected(g.id),Persentase:percent(collected(g.id),g.target_amount),Catatan:g.notes}));
-  const summary=[{Pasangan_A:settings.A,Pasangan_B:settings.B,Saldo_Bersama:currentStats.balance,Target_Nikah:settings.target,Tabungan_Nikah:currentStats.saved,Pemasukan_Bulan_Ini:currentStats.income,Pengeluaran_Bulan_Ini:currentStats.expense,Rasio_Menabung:currentStats.rate,Tanggal_Pernikahan:settings.wedding}];
+  const goals=data.goals.map(g=>({Kategori:g.goal_type||'Nikah',Pos:g.name,Rekening_Default:nameOf(g.default_account_owner||'Bersama'),Nama_Rekening:g.default_account_name||'',Target:g.target_amount,Terkumpul:collected(g.id),Persentase:percent(collected(g.id),g.target_amount),Catatan:g.notes}));
+  const summary=[{Pasangan_A:settings.A,Pasangan_B:settings.B,Saldo_Bersama:currentStats.balance,Target_Nikah:settings.target,Tabungan_Nikah:currentStats.weddingSaved,Total_Semua_Tabungan:currentStats.saved,Pemasukan_Bulan_Ini:currentStats.income,Pengeluaran_Bulan_Ini:currentStats.expense,Rasio_Menabung:currentStats.rate,Tanggal_Pernikahan:settings.wedding}];
   if(format==='csv') {
     const sections=[['Ringkasan',summary],['Cashflow',cash],['Tabungan_Nikah',goals],['Riwayat_Setoran',deposits]];
     const text=sections.map(([name,rows])=>name+'\r\n'+(rows.length?[Object.keys(rows[0]).map(csvCell).join(','),...rows.map(r=>Object.values(r).map(csvCell).join(','))].join('\r\n'):'')).join('\r\n\r\n');
@@ -329,7 +350,6 @@ document.addEventListener('click',e=>{
   else if(act==='theme') theme(document.documentElement.dataset.bsTheme==='dark'?'light':'dark');
   else if(act==='guide') guide();
   else if(act==='demo') {connection={local:true};data=demo();localStorage.setItem('sakukita.v1',JSON.stringify({connection,data}));render();}
-  else if(act==='demoLoad') confirmAction('Data tersimpan akan diganti dengan data demo.',()=>run('seedDemo',demo()),true);
   else if(act==='reset') confirmAction('Seluruh transaksi, setoran, pos, budget, dan pengaturan akan dihapus.',()=>run('resetAll'),true);
   else if(act==='sync') run('getAll');
   else if(act==='connect') connectForm();

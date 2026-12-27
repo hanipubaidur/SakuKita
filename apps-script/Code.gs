@@ -1,10 +1,11 @@
 const schema = {
   Transactions: ['id','date','type','category','amount','contributor','payment_method','notes','created_at'],
-  Savings_Goals: ['id','name','target_amount','notes','created_at'],
-  Savings_Deposits: ['id','goal_id','goal_name','date','amount','contributor','notes','created_at'],
+  Savings_Goals: ['id','name','goal_type','target_amount','notes','created_at','default_account_owner','default_account_name'],
+  Savings_Deposits: ['id','goal_id','goal_name','date','amount','contributor','notes','created_at','account_owner','account_name'],
   Budgets: ['category','monthly_limit'],
   Settings: ['key','value']
 };
+const API_VERSION = 2;
 
 function locked_(fn) {
   const lock = LockService.getScriptLock();
@@ -19,8 +20,27 @@ function setupSheets() {
     PropertiesService.getScriptProperties().setProperty('BOOK_ID',book.getId());
     for (const [name,cols] of Object.entries(schema)) {
       const sheet = book.getSheetByName(name) || book.insertSheet(name);
-      const header = sheet.getRange(1,1,1,cols.length);
-      if (header.isBlank()) header.setValues([cols]).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
+      if (name === 'Savings_Goals' && sheet.getLastRow() > 0) {
+        const old = ['id','name','target_amount','notes','created_at'];
+        const header = sheet.getRange(1,1,1,old.length).getValues()[0];
+        if (header.join('|') === old.join('|')) {
+          sheet.insertColumnAfter(2);
+          sheet.getRange(1,3).setValue('goal_type');
+          if (sheet.getLastRow() > 1) sheet.getRange(2,3,sheet.getLastRow()-1,1).setValues(Array.from({length:sheet.getLastRow()-1},()=>['Nikah']));
+        }
+      }
+      if (sheet.getLastColumn() === 0 || sheet.getRange(1,1,1,sheet.getLastColumn()).isBlank()) {
+        sheet.getRange(1,1,1,cols.length).setValues([cols]).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
+      } else {
+        let current = sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0].map(String);
+        for (const col of cols) {
+          if (current.includes(col)) continue;
+          const next = current.length + 1;
+          if (next > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
+          sheet.getRange(1,next).setValue(col).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
+          current.push(col);
+        }
+      }
       sheet.setFrozenRows(1);
     }
   });
@@ -30,7 +50,7 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function doGet() { return json_({ok:true,message:'API aktif'}); }
+function doGet() { return json_({ok:true,message:'API aktif',apiVersion:API_VERSION}); }
 
 function doPost(e) {
   try {
@@ -61,7 +81,7 @@ function doPost(e) {
         budgets:rows.Budgets,
         settings:Object.fromEntries(rows.Settings.map(r=>[r.key,r.value]))
       };
-      if (action === 'getAll') return json_({ok:true,data:validate(data)});
+      if (action === 'getAll') return json_({ok:true,apiVersion:API_VERSION,data:validate(data)});
       data = changeData(data,action,payload);
       const tables = {
         Transactions:data.transactions.concat(data.deposits.map(r=>({...r,type:'Transfer',category:r.goal_name}))),
@@ -81,9 +101,9 @@ function doPost(e) {
         // Simpan teks literal, termasuk tanggal ISO dan catatan berawalan '='.
         sheet.getRange(2,1,count,cols.length).setValues(values.map(row=>row.map(v=>typeof v==='string' && v ? "'"+v : v)));
       }
-      return json_({ok:true,data});
+      return json_({ok:true,apiVersion:API_VERSION,data});
     });
-  } catch(err) { return json_({ok:false,message:err.message}); }
+  } catch(err) { return json_({ok:false,apiVersion:API_VERSION,message:err.message}); }
 }
 
 // Aturan data yang sama dipakai oleh mode lokal dan Code.gs.
@@ -110,8 +130,13 @@ function validate(d) {
       ids.add(r.id);
       check(typeof r.notes === 'string' && r.notes.length <= 2000 && text(r.created_at));
       if (key === 'goals') {
+        if (!r.goal_type) r.goal_type = 'Nikah';
+        check(text(r.goal_type), 'Pilih kategori tabungan.');
         check(text(r.name), 'Isi nama pos.');
         amount(r.target_amount);
+        if (!r.default_account_owner) r.default_account_owner = 'Bersama';
+        if (!r.default_account_name) r.default_account_name = '';
+        check(['A','B','Bersama'].includes(r.default_account_owner) && typeof r.default_account_name === 'string', 'Rekening tujuan pos tidak valid.');
         continue;
       }
       date(r.date);
@@ -122,17 +147,20 @@ function validate(d) {
         const goal = d.goals.find(g => g.id === r.goal_id);
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
+        if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
+        if (!r.account_name) r.account_name = goal.default_account_name || '';
+        check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string', 'Tentukan pemilik rekening tujuan setoran.');
       }
     }
   }
   const s = d.settings;
   check(s && typeof s === 'object' && !Array.isArray(s));
   for (const [k,v] of Object.entries(s)) {
-    check(['A','B','target','wedding','categories','sheet'].includes(k));
+    check(['A','B','target','wedding','categories','savings_categories','sheet'].includes(k));
     if (k === 'target') amount(v);
     else if (k === 'wedding') date(v);
     else if (k === 'sheet') check(!v || (text(v) && /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(v)), 'Link Google Sheets tidak valid.');
-    else check((k === 'categories' && v === '') || text(v), 'Isi nama pasangan.');
+    else check((['categories','savings_categories'].includes(k) && v === '') || text(v), 'Isi nama pasangan.');
   }
   return d;
 }
