@@ -213,6 +213,7 @@ function render() {
   $('#login').hidden=true;
   $('#app').hidden=false;
   $('#sync').hidden=false;
+  $('#logout').hidden=false;
   $('#status').textContent=connection.local?'Demo lokal':'Tersinkronisasi';
   document.querySelector('#app nav').innerHTML=pages.map(([label,bi],i)=>`<button data-page="${i}" class="${i===page?'active':''}">${icon(bi)}${label}</button>`).join('');
   view.innerHTML=[dashboard,savingsPage,transactionsPage,analysisPage,settingsPage][page]();
@@ -332,7 +333,7 @@ document.addEventListener('click',e=>{
   else if(act==='reset') confirmAction('Seluruh transaksi, setoran, pos, budget, dan pengaturan akan dihapus.',()=>run('resetAll'),true);
   else if(act==='sync') run('getAll');
   else if(act==='connect') connectForm();
-  else if(act==='disconnect') confirmAction('Koneksi dan cache perangkat ini akan dihapus.',()=>{API.clear();connection={local:true};data=emptyData();$('#app').hidden=true;$('#login').hidden=false;status('Belum terhubung');});
+  else if(act==='disconnect') confirmAction(connection.local?'Keluar dari demo dan hapus data demo yang tersimpan di perangkat ini?':'Keluar dan hapus koneksi serta cache perangkat ini?',()=>{API.clear();connection={local:true};data=emptyData();page=0;$('#app').hidden=true;$('#login').hidden=false;$('#sync').hidden=true;$('#logout').hidden=true;status('Belum terhubung');document.title='SakuKita — Tabungan Pasangan & Cashflow';});
   else if(act==='test') run('getAll',undefined,connection,true);
   else if(act==='eye') {const input=button.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';}
   else if(act==='profile') profileForm();

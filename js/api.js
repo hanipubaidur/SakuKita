@@ -50,6 +50,7 @@ function validate(d) {
 }
 
 function changeData(d, action, payload) {
+  if (action === 'getAll') return validate(d);
   if (action === 'resetAll') return emptyData();
   if (['seedDemo','restore'].includes(action)) return validate(payload);
   if (action === 'saveSettings') d.settings = payload;
