@@ -22,4 +22,5 @@ Aplikasi statis HTML, CSS, dan JavaScript untuk tabungan pasangan dan cashflow. 
 - Akses publik `Anyone` diperlukan agar situs GitHub Pages dapat terhubung. Jaga passcode seperti kredensial: siapa pun yang memilikinya dapat membaca dan mengubah data spreadsheet. Simpan backup JSON berkala.
 - Setoran di tab Tabungan tercatat sebagai transfer pada Cashflow. Menghapus pos yang mempunyai setoran ditolak sampai setoran dihapus lebih dahulu.
 - `setupSheets()` menyimpan ID spreadsheet ke Script Properties sebagai `BOOK_ID`. Jika properti itu terhapus, jalankan fungsi setup kembali dari spreadsheet terkait.
+- Jika API membalas `Invalid argument: id`, buka Apps Script dari spreadsheet yang benar, jalankan `setupSheets()`, lalu buka **Deploy → Manage deployments → Edit → New version → Deploy**.
 - Versi starter menyimpan satu catatan Apps Script untuk satu spreadsheet. Untuk memakai pasangan berbeda dengan project Apps Script yang sama, buat deployment/project terpisah.

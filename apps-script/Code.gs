@@ -39,7 +39,9 @@ function doPost(e) {
     const secret = props.getProperty('ACCESS_TOKEN');
     if (!secret || token !== secret) throw Error('Passcode salah atau ACCESS_TOKEN belum diatur.');
     return locked_(() => {
-      const book = SpreadsheetApp.openById(props.getProperty('BOOK_ID'));
+      const bookId = props.getProperty('BOOK_ID');
+      if (!bookId) throw Error('Spreadsheet belum disiapkan. Buka Apps Script dari Google Sheets ini, jalankan setupSheets(), lalu deploy ulang Web App.');
+      const book = SpreadsheetApp.openById(bookId);
       const rows = {};
       for (const [name,cols] of Object.entries(schema)) {
         const sheet = book.getSheetByName(name);
