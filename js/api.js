@@ -39,6 +39,8 @@ function validate(d) {
         const goal = d.goals.find(g => g.id === r.goal_id);
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
+        if (r.funding_source == null || r.funding_source === '') r.funding_source = 'shared';
+        check(['personal','shared'].includes(r.funding_source), 'Sumber dana setoran tidak valid.');
         if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
         if (!r.account_name) r.account_name = goal.default_account_name || 'Rekening belum diberi nama';
         check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string' && r.account_name.trim().length > 0 && r.account_name.trim().length <= 100, 'Tentukan pemilik dan nama rekening tujuan setoran.');
@@ -86,8 +88,10 @@ const API = (() => {
     localStorage.setItem(key,JSON.stringify({connection,data}));
     return data;
   }
+  let verifiedUrl;
   async function remote({url,token},action,payload) {
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) throw Error('Gunakan URL deployment script.google.com yang berakhir /exec.');
+    if (action !== 'getAll' && verifiedUrl !== url) await remote({url,token},'getAll');
     const control = new AbortController();
     const timer = setTimeout(()=>control.abort(),45000);
     let response;
@@ -99,7 +103,8 @@ const API = (() => {
       throw Error('Koneksi gagal. Periksa internet, URL /exec dan akses Anyone. Sinkronkan untuk memeriksa hasil penyimpanan.');
     } finally { clearTimeout(timer); }
     if (!response.ok) throw Error(response.message || 'Permintaan ditolak.');
-    if (response.apiVersion !== 2) throw Error('Backend Apps Script perlu diperbarui untuk fitur kategori tabungan dan rekening. Tempel Code.gs terbaru, jalankan setupSheets(), lalu deploy New version.');
+    if (response.apiVersion !== 3) throw Error('Backend Apps Script perlu diperbarui untuk fitur sumber dana. Tempel Code.gs terbaru, jalankan setupSheets(), lalu deploy New version.');
+    verifiedUrl = url;
     return validate(response.data);
   }
   async function request(connection,action='getAll',payload,cache=true) {

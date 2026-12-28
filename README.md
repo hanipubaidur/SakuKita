@@ -25,3 +25,9 @@ Aplikasi statis HTML, CSS, dan JavaScript untuk tabungan pasangan dan cashflow. 
 - Jika API membalas `Invalid argument: id`, buka Apps Script dari spreadsheet yang benar, jalankan `setupSheets()`, lalu buka **Deploy → Manage deployments → Edit → New version → Deploy**.
 - Versi starter menyimpan satu catatan Apps Script untuk satu spreadsheet. Untuk memakai pasangan berbeda dengan project Apps Script yang sama, buat deployment/project terpisah.
 - Untuk fitur kategori tabungan dan rekening, perbarui seluruh isi `apps-script/Code.gs` di editor Apps Script, jalankan `setupSheets()` sekali, lalu **Deploy → Manage deployments → Edit → New version → Deploy**. Header baru yang diperlukan: `Savings_Goals` menambahkan `goal_type`, `default_account_owner`, `default_account_name`; `Savings_Deposits` menambahkan `account_owner`, `account_name`. Setup menyisipkan/menambahkan kolom dan mempertahankan baris lama; goal lama diklasifikasikan sebagai `Nikah`.
+
+## Sumber dana (API 3)
+
+Perbarui Code.gs, jalankan setupSheets() untuk menambahkan kolom funding_source di Savings_Deposits, lalu pilih Terapkan ? Kelola deployment ? pensil ? Versi baru ? Terapkan pada deployment aktif agar URL tetap sama.
+
+Tabungan ? Setor memilih uang pribadi (personal). Cashflow ? Transfer ke tabungan memilih saldo bersama (shared). Keduanya menambah tabungan, hanya shared mengurangi saldo tersedia dan masuk rasio menabung dari pemasukan bersama. Setoran lama tanpa sumber tetap dihitung sebagai shared. Ubah lewat Tabungan ? Riwayat Setoran ? pensil ? Sumber dana.

@@ -1,11 +1,11 @@
 const schema = {
   Transactions: ['id','date','type','category','amount','contributor','payment_method','notes','created_at'],
   Savings_Goals: ['id','name','goal_type','target_amount','notes','created_at','default_account_owner','default_account_name'],
-  Savings_Deposits: ['id','goal_id','goal_name','date','amount','contributor','notes','created_at','account_owner','account_name'],
+  Savings_Deposits: ['id','goal_id','goal_name','date','amount','contributor','notes','created_at','account_owner','account_name','funding_source'],
   Budgets: ['category','monthly_limit'],
   Settings: ['key','value']
 };
-const API_VERSION = 2;
+const API_VERSION = 3;
 
 function locked_(fn) {
   const lock = LockService.getScriptLock();
@@ -21,7 +21,7 @@ function columns_(sheet,name,setup=false) {
   const width = sheet.getLastColumn();
   const cols = width ? sheet.getRange(1,1,1,width).getValues()[0].map(v=>String(v).trim().toLowerCase()) : [];
   const additions = name === 'Savings_Goals' ? ['goal_type','default_account_owner','default_account_name'] :
-    name === 'Savings_Deposits' ? ['account_owner','account_name'] : [];
+    name === 'Savings_Deposits' ? ['account_owner','account_name','funding_source'] : [];
   const invalid = cols.findIndex((c,i)=>!expected.includes(c) || cols.indexOf(c)!==i);
   if (invalid >= 0) throw Error('Periksa header '+name+' kolom '+(invalid+1)+': kosong, ganda, atau tidak dikenal. Header yang didukung: '+expected.join(', '));
   const missing = expected.filter(c=>!cols.includes(c));
@@ -164,6 +164,8 @@ function validate(d) {
         const goal = d.goals.find(g => g.id === r.goal_id);
         check(goal, 'Pos tidak ditemukan. Buat pos terlebih dahulu.');
         r.goal_name = goal.name;
+        if (r.funding_source == null || r.funding_source === '') r.funding_source = 'shared';
+        check(['personal','shared'].includes(r.funding_source), 'Sumber dana setoran tidak valid.');
         if (!r.account_owner) r.account_owner = goal.default_account_owner || 'Bersama';
         if (!r.account_name) r.account_name = goal.default_account_name || 'Rekening belum diberi nama';
         check(['A','B','Bersama'].includes(r.account_owner) && typeof r.account_name === 'string' && r.account_name.trim().length > 0 && r.account_name.trim().length <= 100, 'Tentukan pemilik dan nama rekening tujuan setoran.');
