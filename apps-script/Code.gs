@@ -14,35 +14,46 @@ function locked_(fn) {
   finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 
+// Gunakan urutan fisik yang sama untuk membaca dan menulis. Tolak header
+// ambigu sebelum mengubah sheet agar data tidak bergeser ke kolom lain.
+function columns_(sheet,name,setup=false) {
+  const expected = schema[name];
+  const width = sheet.getLastColumn();
+  const cols = width ? sheet.getRange(1,1,1,width).getValues()[0].map(v=>String(v).trim().toLowerCase()) : [];
+  const additions = name === 'Savings_Goals' ? ['goal_type','default_account_owner','default_account_name'] :
+    name === 'Savings_Deposits' ? ['account_owner','account_name'] : [];
+  const invalid = cols.findIndex((c,i)=>!expected.includes(c) || cols.indexOf(c)!==i);
+  if (invalid >= 0) throw Error('Periksa header '+name+' kolom '+(invalid+1)+': kosong, ganda, atau tidak dikenal. Header yang didukung: '+expected.join(', '));
+  const missing = expected.filter(c=>!cols.includes(c));
+  if (missing.length && (!setup || (width && missing.some(c=>!additions.includes(c))))) {
+    throw Error('Header '+name+' kurang: '+missing.join(', ')+'. '+(setup?'Periksa baris pertama sebelum melanjutkan.':'Jalankan setupSheets() dari spreadsheet terkait, lalu deploy versi terbaru.'));
+  }
+  return cols;
+}
+
 function setupSheets() {
   locked_(() => {
     const book = SpreadsheetApp.getActiveSpreadsheet();
-    PropertiesService.getScriptProperties().setProperty('BOOK_ID',book.getId());
+    if (!book) throw Error('Buka Apps Script dari spreadsheet yang akan digunakan.');
+    for (const name of Object.keys(schema)) {
+      const sheet = book.getSheetByName(name);
+      if (sheet) columns_(sheet,name,true);
+    }
     for (const [name,cols] of Object.entries(schema)) {
       const sheet = book.getSheetByName(name) || book.insertSheet(name);
-      if (name === 'Savings_Goals' && sheet.getLastRow() > 0) {
-        const old = ['id','name','target_amount','notes','created_at'];
-        const header = sheet.getRange(1,1,1,old.length).getValues()[0];
-        if (header.join('|') === old.join('|')) {
-          sheet.insertColumnAfter(2);
-          sheet.getRange(1,3).setValue('goal_type');
-          if (sheet.getLastRow() > 1) sheet.getRange(2,3,sheet.getLastRow()-1,1).setValues(Array.from({length:sheet.getLastRow()-1},()=>['Nikah']));
-        }
-      }
-      if (sheet.getLastColumn() === 0 || sheet.getRange(1,1,1,sheet.getLastColumn()).isBlank()) {
-        sheet.getRange(1,1,1,cols.length).setValues([cols]).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
-      } else {
-        let current = sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0].map(String);
-        for (const col of cols) {
-          if (current.includes(col)) continue;
-          const next = current.length + 1;
-          if (next > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
-          sheet.getRange(1,next).setValue(col).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
-          current.push(col);
+      const current = columns_(sheet,name,true);
+      const missing = cols.filter(c=>!current.includes(c));
+      if (missing.length) {
+        while (sheet.getMaxColumns() < cols.length) sheet.insertColumnAfter(sheet.getMaxColumns());
+        sheet.getRange(1,current.length+1,1,missing.length).setValues([missing]).setBackground('#28664f').setFontColor('white').setFontWeight('bold');
+        if (missing.includes('goal_type') && sheet.getLastRow()>1) {
+          const ids = sheet.getRange(2,current.indexOf('id')+1,sheet.getLastRow()-1,1).getValues();
+          sheet.getRange(2,current.length+missing.indexOf('goal_type')+1,ids.length,1).setValues(ids.map(([id])=>[id ? 'Nikah' : '']));
         }
       }
       sheet.setFrozenRows(1);
     }
+    PropertiesService.getScriptProperties().setProperty('BOOK_ID',book.getId());
   });
 }
 
@@ -62,12 +73,12 @@ function doPost(e) {
       const bookId = props.getProperty('BOOK_ID');
       if (!bookId) throw Error('Spreadsheet belum disiapkan. Buka Apps Script dari Google Sheets ini, jalankan setupSheets(), lalu deploy ulang Web App.');
       const book = SpreadsheetApp.openById(bookId);
-      const rows = {};
-      for (const [name,cols] of Object.entries(schema)) {
+      const rows = {}, layout = {};
+      for (const name of Object.keys(schema)) {
         const sheet = book.getSheetByName(name);
         if (!sheet) throw Error('Jalankan setupSheets terlebih dahulu.');
-        const values = sheet.getRange(1,1,Math.max(1,sheet.getLastRow()),cols.length).getValues();
-        if (values.shift().join('|') !== cols.join('|')) throw Error('Periksa header '+name);
+        const cols = layout[name] = columns_(sheet,name);
+        const values = sheet.getRange(1,1,Math.max(1,sheet.getLastRow()),cols.length).getValues().slice(1);
         rows[name] = values.filter(r=>r.some(v=>v!=='')).map(row=>Object.fromEntries(cols.map((k,i)=>{
           const v = row[i];
           return [k,v instanceof Date ? Utilities.formatDate(v,book.getSpreadsheetTimeZone(),'yyyy-MM-dd') : v];
@@ -92,7 +103,7 @@ function doPost(e) {
         Settings:Object.entries(data.settings).map(([key,value])=>({key,value}))
       };
       for (const [name,records] of Object.entries(tables)) {
-        const cols = schema[name];
+        const cols = layout[name];
         const cells = list=>list.map(r=>cols.map(c=>r[c]));
         const values = cells(records);
         if (JSON.stringify(values) === JSON.stringify(cells(originalRows[name]))) continue;
